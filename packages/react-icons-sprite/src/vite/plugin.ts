@@ -38,40 +38,47 @@ export const reactIconsSprite = (
       base = config.base;
     },
 
-    async transform(code, id) {
-      const cleanId = id.split('?', 1)[0];
-      if (!/\.(mjs|cjs|js|jsx|ts|tsx)$/.test(cleanId)) {
-        return null;
-      }
-
-      try {
-        const {
-          code: next,
-          map,
-          anyReplacements,
-        } = transformModule(
-          code,
-          id,
-          (pack, exportName) => {
-            collector.add(pack, exportName, {
-              importer: cleanId,
-            });
-          },
-          iconSources,
-          { excludedSources: excludedIconSources },
-        );
-        if (!anyReplacements) {
+    transform: {
+      filter: {
+        id: /\.(mjs|cjs|js|jsx|ts|tsx)(?:\?[\s\S]*)?$/,
+        // Keep this conservative: escaped import sources are decoded by the parser.
+        code: /</,
+      },
+      async handler(code, id) {
+        const cleanId = id.split('?', 1)[0];
+        if (!/\.(mjs|cjs|js|jsx|ts|tsx)$/.test(cleanId)) {
           return null;
         }
-        return {
-          code: next,
-          map,
-        };
-      } catch (error) {
-        console.error(error);
-        // If parsing fails, skip transforming this module.
-        return null;
-      }
+
+        try {
+          const {
+            code: next,
+            map,
+            anyReplacements,
+          } = transformModule(
+            code,
+            id,
+            (pack, exportName) => {
+              collector.add(pack, exportName, {
+                importer: cleanId,
+              });
+            },
+            iconSources,
+            { excludedSources: excludedIconSources },
+          );
+          if (!anyReplacements) {
+            return null;
+          }
+          return {
+            code: next,
+            map,
+          };
+        } catch (error) {
+          console.error(error);
+          // If parsing fails, skip transforming this module.
+          return null;
+        }
+      },
     },
 
     async generateBundle(this, _options, bundle) {
