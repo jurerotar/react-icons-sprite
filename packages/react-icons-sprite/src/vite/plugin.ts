@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import MagicString from 'magic-string';
 import type { Plugin } from 'vite';
 import { createCollector } from '../collector/create-collector';
 import { REACT_ICONS_SPRITE_URL_PLACEHOLDER } from '../index';
@@ -23,6 +24,27 @@ export const reactIconsSprite = (
   const collector = createCollector();
   let root = process.cwd();
   let base = '/';
+  let spritePromise: Promise<{ source: string; fileName: string }> | undefined;
+
+  const getSprite = () => {
+    spritePromise ??= buildSprite(collector.toList(), { baseDir: root }).then(
+      (source) => {
+        const hash = createHash('sha256')
+          .update(source)
+          .digest('hex')
+          .slice(0, 8);
+
+        return {
+          source,
+          fileName: createSpriteAssetName(
+            `react-icons-sprite-${hash}.svg`,
+            outputDir,
+          ),
+        };
+      },
+    );
+    return spritePromise;
+  };
 
   return {
     name: 'vite-plugin-react-icons-sprite',
@@ -31,6 +53,14 @@ export const reactIconsSprite = (
 
     buildStart() {
       collector.clear();
+      // Rolldown reruns this hook for each output; watch rebuilds need fresh data.
+      if (this.meta.watchMode) {
+        spritePromise = undefined;
+      }
+    },
+
+    closeBundle() {
+      spritePromise = undefined;
     },
 
     configResolved(config) {
@@ -81,42 +111,43 @@ export const reactIconsSprite = (
       },
     },
 
-    async generateBundle(this, _options, bundle) {
-      const spriteXml = await buildSprite(collector.toList(), {
-        baseDir: root,
-      });
-
-      const generatedHash = createHash('sha256')
-        .update(spriteXml)
-        .digest('hex')
-        .slice(0, 8);
-
-      const fileNameToEmit = createSpriteAssetName(
-        `react-icons-sprite-${generatedHash}.svg`,
-        outputDir,
-      );
-
-      const emitFileOptions: Parameters<typeof this.emitFile>[0] = {
+    async renderStart() {
+      // Each output emits its asset; rendering and hashing are shared by the build.
+      const { source, fileName } = await getSprite();
+      this.emitFile({
         type: 'asset',
-        source: spriteXml,
-        fileName: fileNameToEmit,
-      };
+        source,
+        fileName,
+      });
+    },
 
-      const assetId = this.emitFile(emitFileOptions);
-      const name = this.getFileName(assetId);
-
-      const finalUrl = `${base}${name}`;
-
-      for (const [, item] of Object.entries(bundle)) {
-        if (item.type === 'chunk' && typeof item.code === 'string') {
-          if (item.code.includes(REACT_ICONS_SPRITE_URL_PLACEHOLDER)) {
-            item.code = item.code.replaceAll(
-              REACT_ICONS_SPRITE_URL_PLACEHOLDER,
-              finalUrl,
-            );
-          }
+    renderChunk: {
+      filter: { code: /__SPRITE_URL_PLACEHOLDER__/ },
+      async handler(code, _chunk, outputOptions) {
+        if (!code.includes(REACT_ICONS_SPRITE_URL_PLACEHOLDER)) {
+          return null;
         }
-      }
+        const { fileName } = await getSprite();
+        // The marker can occur in single/double quoted strings or templates.
+        const url = JSON.stringify(`${base}${fileName}`)
+          .slice(1, -1)
+          .replace(
+            /['`$]/g,
+            (character) =>
+              `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`,
+          );
+        const rendered = new MagicString(code).replaceAll(
+          REACT_ICONS_SPRITE_URL_PLACEHOLDER,
+          url,
+        );
+        return {
+          code: rendered.toString(),
+          map: outputOptions.sourcemap
+            ? // Word boundaries preserve token positions without mapping every character.
+              rendered.generateMap({ hires: 'boundary' })
+            : null,
+        };
+      },
     },
   };
 };
