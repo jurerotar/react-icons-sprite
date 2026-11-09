@@ -1,12 +1,12 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { createElement, type ComponentType } from 'react';
+import { type ComponentType, createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
   hasVersionedIconResolver,
-  selectIconImportResolver,
   type ImportResolver,
+  selectIconImportResolver,
 } from '../packs/icon-resolvers';
 
 export type RenderedIcon = {
@@ -49,6 +49,8 @@ type PackageInfo = {
 type ResolutionCache = {
   roots: Map<string, string | null>;
   packages: Map<string, PackageInfo>;
+  files: Map<string, boolean>;
+  imports: Map<string, Promise<Record<string, unknown>>>;
 };
 
 const readPackageInfo = (
@@ -95,25 +97,34 @@ const findPackageRoot = (
   cache: ResolutionCache,
 ): string | null => {
   let current = path.resolve(baseDir);
-  const key = JSON.stringify([packageName, current]);
-  const cachedRoot = cache.roots.get(key);
-  if (cachedRoot !== undefined) {
-    return cachedRoot;
-  }
+  const visited: string[] = [];
+  let root: string | null;
   while (true) {
+    const key = JSON.stringify([packageName, current]);
+    const cachedRoot = cache.roots.get(key);
+    if (cachedRoot !== undefined) {
+      root = cachedRoot;
+      break;
+    }
+    visited.push(key);
     const candidate = path.join(current, 'node_modules', packageName);
     if (existsSync(path.join(candidate, 'package.json'))) {
-      cache.roots.set(key, candidate);
-      return candidate;
+      root = candidate;
+      break;
     }
 
     const parent = path.dirname(current);
     if (parent === current) {
-      cache.roots.set(key, null);
-      return null;
+      root = null;
+      break;
     }
     current = parent;
   }
+  // Sibling importers can reuse the shared part of their directory walk.
+  for (const key of visited) {
+    cache.roots.set(key, root);
+  }
+  return root;
 };
 
 const pickExportTarget = (value: unknown): string | null => {
@@ -176,43 +187,58 @@ const resolveExportTarget = (
   return null;
 };
 
-const fileExists = (filePath: string): boolean => {
-  try {
-    return statSync(filePath).isFile();
-  } catch {
-    return false;
+const fileExists = (filePath: string, cache: ResolutionCache): boolean => {
+  const cached = cache.files.get(filePath);
+  if (cached !== undefined) {
+    return cached;
   }
+  let exists: boolean;
+  try {
+    exists = statSync(filePath).isFile();
+  } catch {
+    exists = false;
+  }
+  cache.files.set(filePath, exists);
+  return exists;
 };
 
-const resolveFileCandidate = (filePath: string): string | null => {
-  const candidates = [
-    filePath,
-    `${filePath}.mjs`,
-    `${filePath}.js`,
-    `${filePath}.cjs`,
-    `${filePath}.jsx`,
-    `${filePath}.ts`,
-    `${filePath}.tsx`,
-    path.join(filePath, 'index.mjs'),
-    path.join(filePath, 'index.js'),
-    path.join(filePath, 'index.cjs'),
-    path.join(filePath, 'index.jsx'),
-    path.join(filePath, 'index.ts'),
-    path.join(filePath, 'index.tsx'),
-  ];
+const FILE_EXTENSIONS = ['.mjs', '.js', '.cjs', '.jsx', '.ts', '.tsx'];
 
-  return candidates.find(fileExists) ?? null;
+const resolveFileCandidate = (
+  filePath: string,
+  cache: ResolutionCache,
+): string | null => {
+  if (fileExists(filePath, cache)) {
+    return filePath;
+  }
+  for (const extension of FILE_EXTENSIONS) {
+    const candidate = `${filePath}${extension}`;
+    if (fileExists(candidate, cache)) {
+      return candidate;
+    }
+  }
+  for (const extension of FILE_EXTENSIONS) {
+    const candidate = path.join(filePath, `index${extension}`);
+    if (fileExists(candidate, cache)) {
+      return candidate;
+    }
+  }
+  return null;
 };
 
 const resolveFromPackageRoot = (
   packageRoot: string,
   subpath: string,
   packageJson: PackageJson,
+  cache: ResolutionCache,
 ): string | null => {
   const exportTarget = resolveExportTarget(packageJson.exports, subpath);
 
   if (exportTarget) {
-    const resolved = resolveFileCandidate(path.join(packageRoot, exportTarget));
+    const resolved = resolveFileCandidate(
+      path.join(packageRoot, exportTarget),
+      cache,
+    );
     if (resolved) {
       return resolved;
     }
@@ -221,11 +247,11 @@ const resolveFromPackageRoot = (
   if (subpath === '.') {
     const entry = packageJson.module ?? packageJson.main;
     if (entry) {
-      return resolveFileCandidate(path.join(packageRoot, entry));
+      return resolveFileCandidate(path.join(packageRoot, entry), cache);
     }
   }
 
-  return resolveFileCandidate(path.join(packageRoot, subpath));
+  return resolveFileCandidate(path.join(packageRoot, subpath), cache);
 };
 
 const resolveFromBaseDir = (
@@ -243,6 +269,7 @@ const resolveFromBaseDir = (
         packageRoot,
         parsed.subpath,
         readPackageInfo(packageRoot, parsed.packageName, cache).manifest,
+        cache,
       )
     : null;
 };
@@ -253,7 +280,7 @@ const resolveImportSpecifier = (
   cache: ResolutionCache,
 ): string => {
   if (path.isAbsolute(specifier)) {
-    const resolved = resolveFileCandidate(specifier);
+    const resolved = resolveFileCandidate(specifier, cache);
     return pathToFileURL(resolved ?? specifier).href;
   }
 
@@ -261,6 +288,7 @@ const resolveImportSpecifier = (
     const importerPath = options.importer.split('?', 1)[0];
     const resolved = resolveFileCandidate(
       path.resolve(path.dirname(importerPath), specifier),
+      cache,
     );
     if (resolved) {
       return pathToFileURL(resolved).href;
@@ -468,14 +496,18 @@ const renderIconWithCache = async (
   if (packageRoot && packageInfo) {
     const subpath = parsePackageSpecifier(importPath)?.subpath ?? '.';
     specifier =
-      resolveFromPackageRoot(packageRoot, subpath, packageInfo.manifest) ??
-      path.join(packageRoot, subpath === '.' ? 'index.js' : subpath);
+      resolveFromPackageRoot(
+        packageRoot,
+        subpath,
+        packageInfo.manifest,
+        cache,
+      ) ?? path.join(packageRoot, subpath === '.' ? 'index.js' : subpath);
   }
   if (
     pack === 'lucide-react' &&
     packageRoot &&
     importPath.startsWith(`${pack}/`) &&
-    !fileExists(specifier)
+    !fileExists(specifier, cache)
   ) {
     // Renamed icons and unusual spellings are still exported by the entry module.
     specifier = path.join(
@@ -483,9 +515,15 @@ const renderIconWithCache = async (
       `dist/esm/lucide-react${path.extname(specifier)}`,
     );
   }
-  const imported = (await import(
-    resolveImportSpecifier(specifier, options, cache)
-  )) as Record<string, unknown>;
+  const resolvedSpecifier = resolveImportSpecifier(specifier, options, cache);
+  let pendingImport = cache.imports.get(resolvedSpecifier);
+  if (!pendingImport) {
+    pendingImport = import(resolvedSpecifier) as Promise<
+      Record<string, unknown>
+    >;
+    cache.imports.set(resolvedSpecifier, pendingImport);
+  }
+  const imported = await pendingImport;
   const iconComponent = unwrapNestedDefaultExport(
     pickExport(
       imported,
@@ -537,7 +575,12 @@ const renderIconWithCache = async (
 
 // Share resolution work within a sprite build; each new build starts fresh.
 export const createIconRenderer = () => {
-  const cache: ResolutionCache = { roots: new Map(), packages: new Map() };
+  const cache: ResolutionCache = {
+    roots: new Map(),
+    packages: new Map(),
+    files: new Map(),
+    imports: new Map(),
+  };
   return (pack: string, exportName: string, options: RenderIconOptions = {}) =>
     renderIconWithCache(pack, exportName, options, cache);
 };
