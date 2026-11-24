@@ -1,6 +1,6 @@
-import { describe, expect, test } from 'vitest';
 import { fileURLToPath } from 'node:url';
 import { forwardRef } from 'react';
+import { describe, expect, test } from 'vitest';
 import {
   extractSymbolAttributes,
   isFontAwesomeIconDefinition,
@@ -75,6 +75,19 @@ describe('isHugeiconsIconDefinition', () => {
 });
 
 describe('renderIcon', () => {
+  test.each(['RiAlarmFill', 'RiSearchLine', 'RiHeartLine'])(
+    'preserves Remix Icon %s geometry and attributes when using native ESM',
+    async (name) => {
+      const pack = '@remixicon/react';
+      const expected = await renderIcon(pack, name, {
+        importPath: new URL('./index.js', import.meta.resolve(pack)).href,
+      });
+      expect(await renderIcon(pack, name, { baseDir: process.cwd() })).toEqual(
+        expected,
+      );
+    },
+  );
+
   test.each([
     'Settings2',
     'Maximize2',
