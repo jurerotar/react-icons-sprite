@@ -1,10 +1,8 @@
-import { afterEach, expect, test, vi } from 'vitest';
-import { collector } from '../src/collector';
+import { expect, test, vi } from 'vitest';
 import loader, {
   type ReactIconsSpriteWebpackLoaderOptions,
 } from '../src/webpack/loader';
-
-afterEach(() => vi.restoreAllMocks());
+import { MODULE_ICONS } from '../src/webpack/module-icons';
 
 const source = `import { Alarm } from 'lucide-react';
 export const Example = () => <Alarm />;`;
@@ -12,7 +10,7 @@ export const Example = () => <Alarm />;`;
 test.each([undefined, /^lucide-react$/, [/^lucide-react$/]])(
   'passes configured exclusions from loader options to the transform: %s',
   async (exclude) => {
-    const add = vi.spyOn(collector, 'add').mockImplementation(() => {});
+    const buildInfo = {};
     const emitWarning = vi.fn();
     const getOptions = vi.fn(
       (): ReactIconsSpriteWebpackLoaderOptions => ({ exclude }),
@@ -20,6 +18,7 @@ test.each([undefined, /^lucide-react$/, [/^lucide-react$/]])(
     const context = {
       mode: 'production',
       resourcePath: '/project/src/icons.tsx',
+      _module: { buildInfo },
       getOptions,
       emitWarning,
     } as unknown as ThisParameterType<typeof loader>;
@@ -28,12 +27,16 @@ test.each([undefined, /^lucide-react$/, [/^lucide-react$/]])(
     expect(emitWarning).not.toHaveBeenCalled();
     if (exclude) {
       expect(result).toBe(source);
-      expect(add).not.toHaveBeenCalled();
+      expect(buildInfo).not.toHaveProperty(MODULE_ICONS);
     } else {
       expect(result).toContain('iconId="ri-lucide-react-Alarm"');
-      expect(add).toHaveBeenCalledWith('lucide-react', 'Alarm', {
-        importer: context.resourcePath,
-      });
+      expect(buildInfo).toHaveProperty(MODULE_ICONS, [
+        {
+          pack: 'lucide-react',
+          exportName: 'Alarm',
+          importer: context.resourcePath,
+        },
+      ]);
     }
   },
 );

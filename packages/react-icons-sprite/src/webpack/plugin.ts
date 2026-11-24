@@ -1,12 +1,16 @@
 import { createHash } from 'node:crypto';
 import type { Compilation, Compiler } from 'webpack';
-import { collector } from '../collector';
+import {
+  type CollectedIcon,
+  createCollector,
+} from '../collector/create-collector';
 import { REACT_ICONS_SPRITE_URL_PLACEHOLDER } from '../index';
 import {
   createSpriteAssetName,
   type ReactIconsSpritePluginOptions,
 } from '../plugin-options';
 import { buildSprite } from '../sprite/build-sprite';
+import { MODULE_ICONS } from './module-icons';
 
 export type ReactIconsSpriteWebpackPluginOptions = Pick<
   ReactIconsSpritePluginOptions,
@@ -30,8 +34,18 @@ export class ReactIconsSpriteWebpackPlugin {
     compiler.hooks.thisCompilation.tap(
       pluginName,
       (compilation: Compilation) => {
-        // Clear from previous builds within the same process
-        collector.clear();
+        const collector = createCollector();
+        compilation.hooks.finishModules.tap(pluginName, (modules) => {
+          for (const module of modules) {
+            const icons: CollectedIcon[] | undefined =
+              module.buildInfo?.[MODULE_ICONS];
+            if (icons) {
+              for (const { pack, exportName, importer, importPath } of icons) {
+                collector.add(pack, exportName, { importer, importPath });
+              }
+            }
+          }
+        });
 
         // After modules are processed and before assets are emitted
         const stage = compiler.webpack?.Compilation

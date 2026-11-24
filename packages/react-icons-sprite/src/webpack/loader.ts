@@ -1,11 +1,12 @@
-import { transformModule } from '../transform/transform-module';
-import { collector } from '../collector';
+import type { LoaderDefinitionFunction } from 'webpack';
+import type { CollectedIcon } from '../collector/create-collector';
 import {
   createExcludedIconSources,
   createIconSources,
   type ReactIconsSpritePluginOptions,
 } from '../plugin-options';
-import type { LoaderDefinitionFunction } from 'webpack';
+import { transformModule } from '../transform/transform-module';
+import { MODULE_ICONS } from './module-icons';
 
 export type ReactIconsSpriteWebpackLoaderOptions = Pick<
   ReactIconsSpritePluginOptions,
@@ -24,21 +25,23 @@ const reactIconsSpriteLoader: SpriteLoader = async function (
   }
 
   const id = this.resourcePath;
+  const buildInfo = this._module?.buildInfo;
 
   try {
-    if (!/\.(mjs|cjs|js|jsx|ts|tsx)$/i.test(id)) {
+    if (!buildInfo || !/\.(mjs|cjs|js|jsx|ts|tsx)$/i.test(id)) {
       return source;
     }
 
     const iconSources = createIconSources();
     const { exclude } = this.getOptions();
     const excludedIconSources = createExcludedIconSources(exclude);
+    const icons: CollectedIcon[] = [];
 
     const { code, anyReplacements } = transformModule(
       String(source),
       id,
       (pack, exportName) => {
-        collector.add(pack, exportName, { importer: id });
+        icons.push({ pack, exportName, importer: id });
       },
       iconSources,
       { excludedSources: excludedIconSources },
@@ -48,6 +51,8 @@ const reactIconsSpriteLoader: SpriteLoader = async function (
       return source;
     }
 
+    const previous: CollectedIcon[] | undefined = buildInfo[MODULE_ICONS];
+    buildInfo[MODULE_ICONS] = previous ? previous.concat(icons) : icons;
     return code;
   } catch (err) {
     this.emitWarning(
