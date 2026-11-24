@@ -49,7 +49,7 @@ const install = (epoch: string) => {
   );
 };
 
-test('keeps content hashes, sourcemaps, and multiple outputs correct with fresh module data on subsequent builds', async () => {
+const verifyBuild = async (sourcemap: boolean) => {
   const entry = path.join(root, 'entry.tsx');
   writeFileSync(
     entry,
@@ -74,7 +74,7 @@ test('keeps content hashes, sourcemaps, and multiple outputs correct with fresh 
       build: {
         write: false,
         minify: false,
-        sourcemap: true,
+        sourcemap,
         lib: { entry, name: 'Fixture', formats: ['es', 'cjs'] },
         rolldownOptions: { external: [/^react(?:\/|$)/] },
       },
@@ -111,11 +111,18 @@ test('keeps content hashes, sourcemaps, and multiple outputs correct with fresh 
           (chunk) => !chunk.code.includes('__SPRITE_URL_PLACEHOLDER__'),
         ),
       ).toBe(true);
-      expect(chunks.every((chunk) => chunk.map?.mappings)).toBe(true);
+      expect(
+        chunks.every((chunk) => Boolean(chunk.map?.mappings) === sourcemap),
+      ).toBe(true);
       names.push(sprite.fileName);
     }
     expect(new Set(names).size).toBe(1);
     filenames.push(names[0]);
   }
   expect(filenames[0]).not.toBe(filenames[1]);
-});
+};
+
+test.each([true, false])(
+  'keeps content hashes and multiple outputs correct across builds (sourcemaps: %s)',
+  verifyBuild,
+);

@@ -144,16 +144,20 @@ export const reactIconsSprite = (
             (character) =>
               `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`,
           );
+        if (!outputOptions.sourcemap) {
+          return {
+            code: code.replaceAll(REACT_ICONS_SPRITE_URL_PLACEHOLDER, url),
+            map: null,
+          };
+        }
         const rendered = new MagicString(code).replaceAll(
           REACT_ICONS_SPRITE_URL_PLACEHOLDER,
           url,
         );
         return {
           code: rendered.toString(),
-          map: outputOptions.sourcemap
-            ? // Word boundaries preserve token positions without mapping every character.
-              rendered.generateMap({ hires: 'boundary' })
-            : null,
+          // Word boundaries preserve token positions without mapping every character.
+          map: rendered.generateMap({ hires: 'boundary' }),
         };
       },
     },

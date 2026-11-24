@@ -50,6 +50,7 @@ type RenderIconOptions = {
 type PackageInfo = {
   manifest: PackageJson;
   resolveImport: ImportResolver;
+  resolvedUrls: Map<string, string | null>;
 };
 
 type ResolutionCache = {
@@ -73,6 +74,7 @@ const readPackageInfo = (
     info = {
       manifest,
       resolveImport: selectIconImportResolver(packageName, manifest.version),
+      resolvedUrls: new Map(),
     };
     cache.packages.set(packageRoot, info);
   }
@@ -233,7 +235,7 @@ const resolveFileCandidate = (
   return null;
 };
 
-const resolveFromPackageRoot = (
+const findPackageFile = (
   packageRoot: string,
   subpath: string,
   packageJson: PackageJson,
@@ -261,6 +263,22 @@ const resolveFromPackageRoot = (
   return resolveFileCandidate(path.join(packageRoot, subpath), cache);
 };
 
+const resolvePackageUrl = (
+  packageRoot: string,
+  subpath: string,
+  info: PackageInfo,
+  cache: ResolutionCache,
+): string | null => {
+  const cached = info.resolvedUrls.get(subpath);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const file = findPackageFile(packageRoot, subpath, info.manifest, cache);
+  const url = file ? pathToFileURL(file).href : null;
+  info.resolvedUrls.set(subpath, url);
+  return url;
+};
+
 const resolveFromBaseDir = (
   specifier: string,
   baseDir: string,
@@ -272,10 +290,10 @@ const resolveFromBaseDir = (
   }
   const packageRoot = findPackageRoot(parsed.packageName, baseDir, cache);
   return packageRoot
-    ? resolveFromPackageRoot(
+    ? resolvePackageUrl(
         packageRoot,
         parsed.subpath,
-        readPackageInfo(packageRoot, parsed.packageName, cache).manifest,
+        readPackageInfo(packageRoot, parsed.packageName, cache),
         cache,
       )
     : null;
@@ -306,8 +324,7 @@ const resolveImportSpecifier = (
     return specifier;
   }
 
-  const resolved = resolveFromBaseDir(specifier, options.baseDir, cache);
-  return resolved ? pathToFileURL(resolved).href : specifier;
+  return resolveFromBaseDir(specifier, options.baseDir, cache) ?? specifier;
 };
 
 export const extractSymbolAttributes = (svgMarkup: string): string => {
@@ -500,17 +517,19 @@ const renderIconWithCache = async (
   const importPath =
     options.importPath ?? packageInfo?.resolveImport(pack, exportName) ?? pack;
   let specifier = importPath;
+  let packageUrl: string | null = null;
   if (packageRoot && packageInfo) {
     const subpath = parsePackageSpecifier(importPath)?.subpath ?? '.';
-    specifier =
-      resolveFromPackageRoot(
+    packageUrl = resolvePackageUrl(packageRoot, subpath, packageInfo, cache);
+    if (!packageUrl) {
+      specifier = path.join(
         packageRoot,
-        subpath,
-        packageInfo.manifest,
-        cache,
-      ) ?? path.join(packageRoot, subpath === '.' ? 'index.js' : subpath);
+        subpath === '.' ? 'index.js' : subpath,
+      );
+    }
   }
   if (
+    !packageUrl &&
     pack === 'lucide-react' &&
     packageRoot &&
     importPath.startsWith(`${pack}/`) &&
@@ -522,7 +541,8 @@ const renderIconWithCache = async (
       `dist/esm/lucide-react${path.extname(specifier)}`,
     );
   }
-  const resolvedSpecifier = resolveImportSpecifier(specifier, options, cache);
+  const resolvedSpecifier =
+    packageUrl ?? resolveImportSpecifier(specifier, options, cache);
   let pendingImport = options.importPath
     ? undefined
     : cache.loadModule?.(resolvedSpecifier, pack, exportName);
