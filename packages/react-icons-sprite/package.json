@@ -88,7 +88,8 @@
     "react-bootstrap-icons": ">=1.0.0-0",
     "react-dom": ">= 16",
     "react-feather": ">=1.0.2 <1.0.9 || >=1.1.0",
-    "react-icons": ">=3"
+    "react-icons": ">=3",
+    "vite": "*"
   },
   "dependencies": {
     "magic-string": "1.4.3",
@@ -99,8 +100,14 @@
     "@ant-design/icons": "6.3.4",
     "@babel/parser": "8.0.7",
     "@biomejs/biome": "2.5.15",
+    "@emotion/react": "11.14.0",
+    "@emotion/styled": "11.14.1",
+    "@fluentui/react-icons": "2.0.343",
     "@hugeicons/core-free-icons": "4.3.5",
+    "@mui/icons-material": "9.4.0",
+    "@mui/material": "9.4.0",
     "@pillage-first/graphics": "0.4.0-rc8",
+    "@remixicon/react": "4.9.0",
     "@types/node": "26.6.4",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
@@ -110,7 +117,7 @@
     "react-dom": "19.3.0",
     "tsdown": "0.23.1",
     "typescript": "7.0.2",
-    "vite": "8.3.4",
+    "vite": "8.3.7",
     "vitest": "5.0.4",
     "webpack": "5.111.1"
   },
@@ -214,6 +221,9 @@
       "optional": true
     },
     "react-icons": {
+      "optional": true
+    },
+    "vite": {
       "optional": true
     }
   }
