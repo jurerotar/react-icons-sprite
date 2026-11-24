@@ -2,6 +2,46 @@
 
 Run commands from the repository root after installing workspace dependencies.
 
+## Package resolution and sprite URLs
+
+```sh
+node scripts/benchmark-import-filter.mjs --prepare 11aa513 --resolution-cache
+node scripts/benchmark-sprite-hooks.mjs resolution-cache 15
+node scripts/benchmark-import-filter.mjs 15 --resolution-cache
+
+node scripts/benchmark-import-filter.mjs --prepare 11aa513 --chunk-replacement
+node scripts/benchmark-sprite-hooks.mjs chunk-replacement 15
+node scripts/benchmark-import-filter.mjs 15 --chunk-replacement
+```
+
+Each comparison replaces one source file in the baseline snapshot and uses the
+same dependencies for both variants. Per-pair samples are saved in
+`profiles.local/resolution-cache` and `profiles.local/chunk-replacement`.
+
+On Windows with Node 24.22.1, Vite 8.3.7, and Rolldown 1.2.18, the hook
+benchmarks measured 15 alternating pairs after three warmup pairs. Each pair
+sample is the mean of 10 sprite renders or 40 URL replacements. The table shows
+the median of those sample means. The benchmarks verify output equality.
+
+| Hook workload | Before (ms) | After (ms) | Time change | Pairs won |
+| --- | ---: | ---: | ---: | ---: |
+| Sprite render, 200 React Icons with warm modules | 4.471 | 3.472 | −22.3% | 15/15 |
+| URL replacement, one reference in a 225 KiB chunk | 0.0224 | 0.0138 | −38.3% | 14/15 |
+| URL replacement, 1,000 references in a synthetic chunk | 0.3872 | 0.0527 | −86.4% | 15/15 |
+
+Fresh-process full builds passed the SVG, JavaScript, and sourcemap equivalence
+checks. With 15 alternating pairs per workload, neither candidate consistently
+changed total build time.
+
+| Change | Full-build workload | Before (ms) | After (ms) | Pairs won |
+| --- | --- | ---: | ---: | ---: |
+| Package resolution cache | Mixed-library demo | 445.3 | 428.4 | 7/15 |
+| Package resolution cache | Demo with hidden sourcemaps | 417.3 | 416.7 | 7/15 |
+| Package resolution cache | 300-icon control | 322.5 | 328.0 | 7/15 |
+| Native URL replacement | Mixed-library demo | 384.1 | 379.8 | 7/15 |
+| Native URL replacement | Demo with hidden sourcemaps | 412.2 | 419.7 | 6/15 |
+| Native URL replacement | 300-icon control | 330.9 | 329.0 | 8/15 |
+
 ## MUI and Griffel loading
 
 ```sh

@@ -12,24 +12,41 @@ import { prepareStylingFixtures } from './prepare-styling-fixture.mjs';
 // node scripts/benchmark-import-filter.mjs --prepare <baseline-ref>
 // node scripts/benchmark-import-filter.mjs [sample-count]
 // --prepare generates the fixed 300-icon workload in profiles.local/perf-project.
-// Add --module-loading to compare icon module loading against baseline-ref.
-const moduleLoading = process.argv.includes('--module-loading');
-const stylingBundle = process.argv.includes('--styling-bundle');
+// Select the source files to replace in the baseline snapshot.
+const comparisons = [
+  {
+    flag: '--styling-bundle',
+    name: 'styling-loading',
+    files: [
+      'sprite/render-icon.ts',
+      'sprite/build-sprite.ts',
+      'vite/plugin.ts',
+    ],
+  },
+  {
+    flag: '--module-loading',
+    name: 'module-loading',
+    files: ['packs/icon-resolvers.ts'],
+  },
+  {
+    flag: '--resolution-cache',
+    name: 'resolution-cache',
+    files: ['sprite/render-icon.ts'],
+  },
+  {
+    flag: '--chunk-replacement',
+    name: 'chunk-replacement',
+    files: ['vite/plugin.ts'],
+  },
+].filter(({ flag }) => process.argv.includes(flag));
+assert.ok(comparisons.length <= 1, 'Choose one comparison');
+const [comparison] = comparisons;
+const stylingBundle = comparison?.flag === '--styling-bundle';
 const large = process.argv.includes('--large');
-const directory = stylingBundle
-  ? 'profiles.local/styling-loading'
-  : moduleLoading
-    ? 'profiles.local/module-loading'
-    : 'profiles.local/import-filter';
-const sourceFiles = stylingBundle
-  ? [
-      'packages/react-icons-sprite/src/sprite/render-icon.ts',
-      'packages/react-icons-sprite/src/sprite/build-sprite.ts',
-      'packages/react-icons-sprite/src/vite/plugin.ts',
-    ]
-  : moduleLoading
-    ? ['packages/react-icons-sprite/src/packs/icon-resolvers.ts']
-    : ['packages/react-icons-sprite/src/transform/fast-filter.ts'];
+const directory = `profiles.local/${comparison?.name ?? 'import-filter'}`;
+const sourceFiles = (comparison?.files ?? ['transform/fast-filter.ts']).map(
+  (file) => `packages/react-icons-sprite/src/${file}`,
+);
 const variants = ['before', 'after'];
 const scenarios = [
   { name: 'demo', root: 'apps/vite-demo', sourcemap: false },
@@ -88,7 +105,7 @@ if (mode === '--prepare') {
       }),
     ]),
   );
-  if (!moduleLoading && !stylingBundle) {
+  if (!comparison) {
     assert.ok(
       before[sourceFiles[0]].includes("code.includes('import')"),
       'Choose a ref before the keyword filter change',
@@ -282,8 +299,7 @@ if (mode === '--prepare') {
             '--worker',
             variant,
             scenario.name,
-            ...(moduleLoading ? ['--module-loading'] : []),
-            ...(stylingBundle ? ['--styling-bundle'] : []),
+            ...(comparison ? [comparison.flag] : []),
             ...(large ? ['--large'] : []),
           ],
           {
