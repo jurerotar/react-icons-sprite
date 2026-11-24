@@ -11,6 +11,7 @@ import {
 } from '../plugin-options';
 import { buildSprite } from '../sprite/build-sprite';
 import { transformModule } from '../transform/transform-module';
+import { createStyleModuleLoader } from './load-style-modules';
 
 export type ReactIconsSpriteVitePluginOptions = ReactIconsSpritePluginOptions;
 
@@ -24,25 +25,31 @@ export const reactIconsSprite = (
   const collector = createCollector();
   let root = process.cwd();
   let base = '/';
+  let mode = 'production';
   let spritePromise: Promise<{ source: string; fileName: string }> | undefined;
 
   const getSprite = () => {
-    spritePromise ??= buildSprite(collector.toList(), { baseDir: root }).then(
-      (source) => {
-        const hash = createHash('sha256')
-          .update(source)
-          .digest('hex')
-          .slice(0, 8);
+    if (spritePromise) {
+      return spritePromise;
+    }
+    const icons = collector.toList();
+    spritePromise = buildSprite(icons, {
+      baseDir: root,
+      loadModule: createStyleModuleLoader(root, mode, icons),
+    }).then((source) => {
+      const hash = createHash('sha256')
+        .update(source)
+        .digest('hex')
+        .slice(0, 8);
 
-        return {
-          source,
-          fileName: createSpriteAssetName(
-            `react-icons-sprite-${hash}.svg`,
-            outputDir,
-          ),
-        };
-      },
-    );
+      return {
+        source,
+        fileName: createSpriteAssetName(
+          `react-icons-sprite-${hash}.svg`,
+          outputDir,
+        ),
+      };
+    });
     return spritePromise;
   };
 
@@ -66,6 +73,7 @@ export const reactIconsSprite = (
     configResolved(config) {
       root = config.root;
       base = config.base;
+      mode = config.mode;
     },
 
     transform: {

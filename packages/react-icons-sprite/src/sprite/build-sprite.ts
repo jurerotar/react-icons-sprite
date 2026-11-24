@@ -1,9 +1,10 @@
 import type { CollectedIcon } from '../collector/create-collector';
 import { computeIconId } from '../utils/compute-icon-id';
-import { createIconRenderer } from './render-icon';
+import { createIconRenderer, type IconModuleLoader } from './render-icon';
 
 type BuildSpriteOptions = {
   baseDir?: string;
+  loadModule?: IconModuleLoader;
 };
 
 export const buildSprite = async (
@@ -14,7 +15,7 @@ export const buildSprite = async (
     return '<svg xmlns="http://www.w3.org/2000/svg" style="display:none"></svg>';
   }
 
-  const renderIcon = createIconRenderer();
+  const renderIcon = createIconRenderer(options.loadModule);
   const symbols = await Promise.all(
     icons.map(async ({ pack, exportName, importer, importPath }) => {
       const rendered = await renderIcon(pack, exportName, {

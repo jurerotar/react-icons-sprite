@@ -15,6 +15,12 @@ export type RenderedIcon = {
   symbolAttributes: string;
 };
 
+export type IconModuleLoader = (
+  specifier: string,
+  pack: string,
+  exportName: string,
+) => Promise<Record<string, unknown>> | undefined;
+
 const SVG_INNER_RE = /<svg\b[^>]*>([\s\S]*?)<\/svg>/i;
 const VIEWBOX_RE = /viewBox=["']([^"']+)["']/i;
 const SVG_OPEN_RE = /<svg\b([^>]*)>/i;
@@ -47,6 +53,7 @@ type PackageInfo = {
 };
 
 type ResolutionCache = {
+  loadModule?: IconModuleLoader;
   roots: Map<string, string | null>;
   packages: Map<string, PackageInfo>;
   files: Map<string, boolean>;
@@ -516,7 +523,10 @@ const renderIconWithCache = async (
     );
   }
   const resolvedSpecifier = resolveImportSpecifier(specifier, options, cache);
-  let pendingImport = cache.imports.get(resolvedSpecifier);
+  let pendingImport = options.importPath
+    ? undefined
+    : cache.loadModule?.(resolvedSpecifier, pack, exportName);
+  pendingImport ??= cache.imports.get(resolvedSpecifier);
   if (!pendingImport) {
     pendingImport = import(resolvedSpecifier) as Promise<
       Record<string, unknown>
@@ -574,8 +584,9 @@ const renderIconWithCache = async (
 };
 
 // Share resolution work within a sprite build; each new build starts fresh.
-export const createIconRenderer = () => {
+export const createIconRenderer = (loadModule?: IconModuleLoader) => {
   const cache: ResolutionCache = {
+    loadModule,
     roots: new Map(),
     packages: new Map(),
     files: new Map(),
