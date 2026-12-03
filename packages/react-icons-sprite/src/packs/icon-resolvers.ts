@@ -221,6 +221,11 @@ const exactResolvers: Record<string, ReadonlyArray<VersionedImportResolver>> = {
   ],
   '@remixicon/react': [
     {
+      // Prefer the published ESM entry over parsing/executing the UMD wrapper.
+      range: '>=4.9.0',
+      resolve: (pack) => pack,
+    },
+    {
       range: '>=0.0.3 <4.1.0 || >=4.1.1',
       resolve: (pack) => `${pack}/index.js`,
     },

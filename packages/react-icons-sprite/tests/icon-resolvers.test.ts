@@ -1,5 +1,5 @@
-import satisfies from 'semver/functions/satisfies.js';
 import { readFileSync } from 'node:fs';
+import satisfies from 'semver/functions/satisfies.js';
 import { describe, expect, test } from 'vitest';
 import {
   hasVersionedIconResolver,
@@ -213,6 +213,7 @@ describe('resolveIconImport', () => {
     ['@mui/icons-material', 'Alarm', '5.0.0', 'Alarm'],
     ['@remixicon/react', 'RiSearchLine', '0.0.2', 'cjs/RiSearchLine.cjs'],
     ['@remixicon/react', 'RiSearchLine', '4.0.0', 'index.js'],
+    ['@remixicon/react', 'RiSearchLine', '4.8.1', 'index.js'],
     ['@pillage-first/graphics', 'PillageFirstWheat', '0.0.9', 'dist/index.js'],
     [
       '@pillage-first/graphics',
@@ -224,6 +225,8 @@ describe('resolveIconImport', () => {
     expect(resolveIconImport(pack, name, version)).toBe(`${pack}/${filename}`);
   });
   test.each([
+    ['@remixicon/react', 'RiSearchLine', '4.9.0', '@remixicon/react'],
+    ['@remixicon/react', 'RiSearchLine', '4.10.0', '@remixicon/react'],
     [
       '@mui/icons-material/Alarm',
       'default',

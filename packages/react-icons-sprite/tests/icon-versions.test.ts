@@ -1,8 +1,10 @@
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -10,12 +12,17 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterAll, expect, test, vi } from 'vitest';
-import { createIconRenderer, renderIcon } from '../src/sprite/render-icon';
 import { buildSprite } from '../src/sprite/build-sprite';
+import { createIconRenderer, renderIcon } from '../src/sprite/render-icon';
 
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs')>();
-  return { ...actual, readFileSync: vi.fn(actual.readFileSync) };
+  return {
+    ...actual,
+    readFileSync: vi.fn(actual.readFileSync),
+    existsSync: vi.fn(actual.existsSync),
+    statSync: vi.fn(actual.statSync),
+  };
 });
 
 const fixtureRoot = mkdtempSync(path.join(tmpdir(), 'icon-versions-'));
@@ -55,6 +62,79 @@ const writePackage = (
       export { Icon as ${name} };`,
   );
 };
+
+test('shares parent lookups and file probes while rendering every export from a shared module', async () => {
+  const baseDir = path.join(fixtureRoot, 'shared-barrel');
+  const pack = '@radix-ui/react-icons';
+  const filename = 'dist/react-icons.esm.js';
+  writePackage(baseDir, pack, '1.3.2', filename, 'OneIcon');
+  const modulePath = path.join(baseDir, 'node_modules', pack, filename);
+  writeFileSync(
+    modulePath,
+    `
+    import { createElement } from ${JSON.stringify(pathToFileURL(reactPath).href)};
+    let renders = 0;
+    function Icon() {
+      return createElement('svg', { viewBox: '0 0 24 24' },
+        createElement('path', { 'data-render': ++renders }));
+    }
+    export { Icon as OneIcon, Icon as TwoIcon };
+  `,
+  );
+  vi.mocked(existsSync).mockClear();
+  vi.mocked(statSync).mockClear();
+  const sprite = await buildSprite(
+    [
+      {
+        pack,
+        exportName: 'OneIcon',
+        importer: path.join(baseDir, 'src/one/component.tsx'),
+      },
+      {
+        pack,
+        exportName: 'TwoIcon',
+        importer: path.join(baseDir, 'src/two/component.tsx'),
+      },
+    ],
+    { baseDir },
+  );
+  expect(sprite).toContain('data-render="1"');
+  expect(sprite).toContain('data-render="2"');
+  expect(
+    vi.mocked(statSync).mock.calls.filter(([file]) => file === modulePath),
+  ).toHaveLength(1);
+  const sharedParent = path.join(
+    baseDir,
+    'src/node_modules',
+    pack,
+    'package.json',
+  );
+  expect(
+    vi.mocked(existsSync).mock.calls.filter(([file]) => file === sharedParent),
+  ).toHaveLength(1);
+});
+
+test('refreshes negative file probes between sprite builds', async () => {
+  const baseDir = path.join(fixtureRoot, 'file-cache-refresh');
+  const pack = 'custom-icons';
+  writePackage(baseDir, pack, '1.0.0', 'custom.js', 'default');
+  const root = path.join(baseDir, 'node_modules', pack);
+  const icons = [
+    {
+      pack: './custom',
+      exportName: 'default',
+      importPath: path.join(root, 'custom'),
+    },
+  ];
+  expect(await buildSprite(icons, { baseDir })).toContain(
+    'data-version="1.0.0"',
+  );
+  // .mjs takes precedence over .js, and was missing in the first build.
+  writePackage(baseDir, pack, '2.0.0', 'custom.mjs', 'default');
+  expect(await buildSprite(icons, { baseDir })).toContain(
+    'data-version="2.0.0"',
+  );
+});
 
 test.each([
   ['2.0.314', 'lib-cjs/atoms/svg/add.js'],

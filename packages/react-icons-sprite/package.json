@@ -1,7 +1,7 @@
 {
   "$schema": "https://www.schemastore.org/package.json",
   "name": "react-icons-sprite",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "type": "module",
   "description": "A lightweight Vite, Rsbuild and Webpack plugin for popular icon libraries that builds a single SVG sprite and rewrites icons to <use>, reducing bundle size and runtime overhead.",
   "author": "Jure Rotar <hello@jurerotar.com>",
@@ -88,31 +88,39 @@
     "react-bootstrap-icons": ">=1.0.0-0",
     "react-dom": ">= 16",
     "react-feather": ">=1.0.2 <1.0.9 || >=1.1.0",
-    "react-icons": ">=3"
+    "react-icons": ">=3",
+    "vite": "*"
   },
   "dependencies": {
-    "magic-string": "1.4.3",
-    "oxc-parser": "0.154.0",
-    "semver": "7.8.5"
+    "magic-string": "1.4.5",
+    "oxc-parser": "0.161.0",
+    "semver": "7.8.6"
   },
   "devDependencies": {
     "@ant-design/icons": "6.3.4",
-    "@babel/parser": "8.0.7",
-    "@biomejs/biome": "2.5.15",
-    "@hugeicons/core-free-icons": "4.3.5",
-    "@pillage-first/graphics": "0.4.0-rc8",
-    "@types/node": "26.6.4",
-    "@types/react": "19.3.0",
+    "@babel/parser": "8.1.5",
+    "@biomejs/biome": "2.6.10",
+    "@emotion/react": "11.14.0",
+    "@emotion/styled": "11.14.1",
+    "@fluentui/react-icons": "2.0.347",
+    "@hugeicons/core-free-icons": "4.4.0",
+    "@mui/icons-material": "9.6.0",
+    "@mui/material": "9.6.0",
+    "@pillage-first/graphics": "0.4.0-rc11",
+    "@remixicon/react": "4.9.0",
+    "@types/node": "26.6.11",
+    "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@types/semver": "7.8.0",
-    "lucide-react": "1.53.0",
-    "react": "19.3.0",
-    "react-dom": "19.3.0",
-    "tsdown": "0.23.1",
+    "lucide-react": "1.87.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-icons": "5.7.0",
+    "tsdown": "0.23.8",
     "typescript": "7.0.2",
-    "vite": "8.3.4",
-    "vitest": "5.0.4",
-    "webpack": "5.111.1"
+    "vite": "8.4.1",
+    "vitest": "5.1.2",
+    "webpack": "5.113.0"
   },
   "keywords": [
     "vite",
@@ -214,6 +222,9 @@
       "optional": true
     },
     "react-icons": {
+      "optional": true
+    },
+    "vite": {
       "optional": true
     }
   }
