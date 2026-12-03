@@ -151,13 +151,10 @@ This is a big win when you’re rendering icons in lists, tables, or maps where 
 
 Build-time transforms use Oxc parsing and targeted scope analysis to preserve comments, strings, and shadowed
 bindings. Raw AST transfer is enabled when Oxc reports runtime support; otherwise standard parsing is used.
-The raw-transfer API is experimental, so the Oxc version is pinned. From the repository root, run
-`npm exec --workspace react-icons-sprite -- vitest bench --run` to benchmark direct icon usages, component references,
-mixed usages, repeated usages with the real icon collector, and pass-through modules without supported icon imports.
+The raw-transfer API is experimental, so the Oxc version is pinned.
 Each transformed icon is registered once per module, including when it is imported under multiple aliases.
 Import sources are checked once per declaration, aliases share icon metadata, and replacement strings are built
-only for icons that are used. The benchmarks include 1, 12, 60, and 240 usages, plus a large import with one usage;
-transforms per second depend heavily on module size, so compare the same fixture when measuring changes.
+only for icons that are used.
 
 | icon (pack)             | react-icons icon render mean time | react-icons-sprite icon render mean time | Relative difference |
 | ----------------------- | --------------------------------: | ---------------------------------------: | ------------------: |
