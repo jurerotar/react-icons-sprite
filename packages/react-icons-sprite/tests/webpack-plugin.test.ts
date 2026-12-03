@@ -95,7 +95,7 @@ module.exports = function (source) {
         plugins: [new ReactIconsSpriteWebpackPlugin()],
       };
     });
-    const compiler = webpack(Object.assign(configurations, { parallelism: 2 }));
+    const compiler = webpack(configurations);
     const run = () =>
       new Promise<MultiStats>((resolve, reject) => {
         compiler.run((error, result) => {

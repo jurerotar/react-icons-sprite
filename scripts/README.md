@@ -2,6 +2,12 @@
 
 Run commands from the repository root after installing workspace dependencies.
 
+The measurements below are from the standalone performance branch before it was
+merged with the static icon loader. To reproduce them, use a checkout or
+worktree at `2f0d2a2` and install the dependencies from that commit. The
+benchmark comparisons replace selected source files and assume the source
+layout at that commit.
+
 ## Package resolution and sprite URLs
 
 ```sh

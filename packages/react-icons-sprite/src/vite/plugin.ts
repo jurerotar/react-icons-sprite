@@ -1,15 +1,18 @@
-import { createHash } from 'node:crypto';
 import MagicString from 'magic-string';
 import type { Plugin } from 'vite';
 import { createCollector } from '../collector/create-collector';
 import { REACT_ICONS_SPRITE_URL_PLACEHOLDER } from '../index';
+import { DEFAULT_ICON_SOURCES } from '../packs/icon-sources';
 import {
   createExcludedIconSources,
-  createIconSources,
-  createSpriteAssetName,
   type ReactIconsSpritePluginOptions,
 } from '../plugin-options';
 import { buildSprite } from '../sprite/build-sprite';
+import { createSpriteAsset } from '../sprite/create-sprite-asset';
+import {
+  createIconRenderer,
+  type IconModuleLoader,
+} from '../sprite/render-icon';
 import { transformModule } from '../transform/transform-module';
 import { createStyleModuleLoader } from './load-style-modules';
 
@@ -19,13 +22,18 @@ export const reactIconsSprite = (
   options: ReactIconsSpriteVitePluginOptions = {},
 ): Plugin => {
   const { outputDir } = options;
-  const iconSources = createIconSources();
   const excludedIconSources = createExcludedIconSources(options.exclude);
 
   const collector = createCollector();
   let root = process.cwd();
   let base = '/';
   let mode = 'production';
+  let loadModule: IconModuleLoader | undefined;
+  const createRenderer = () =>
+    createIconRenderer((specifier, pack, exportName) =>
+      loadModule?.(specifier, pack, exportName),
+    );
+  let renderIcon = createRenderer();
   let spritePromise: Promise<{ source: string; fileName: string }> | undefined;
 
   const getSprite = () => {
@@ -33,23 +41,10 @@ export const reactIconsSprite = (
       return spritePromise;
     }
     const icons = collector.toList();
-    spritePromise = buildSprite(icons, {
-      baseDir: root,
-      loadModule: createStyleModuleLoader(root, mode, icons),
-    }).then((source) => {
-      const hash = createHash('sha256')
-        .update(source)
-        .digest('hex')
-        .slice(0, 8);
-
-      return {
-        source,
-        fileName: createSpriteAssetName(
-          `react-icons-sprite-${hash}.svg`,
-          outputDir,
-        ),
-      };
-    });
+    loadModule = createStyleModuleLoader(root, mode, icons);
+    spritePromise = buildSprite(icons, { baseDir: root, renderIcon }).then(
+      (source) => createSpriteAsset(source, outputDir),
+    );
     return spritePromise;
   };
 
@@ -61,8 +56,10 @@ export const reactIconsSprite = (
     buildStart() {
       collector.clear();
       // Rolldown reruns this hook for each output; watch rebuilds need fresh data.
-      if (this.meta.watchMode) {
+      if (this.meta.watchMode || !spritePromise) {
         spritePromise = undefined;
+        loadModule = undefined;
+        renderIcon = createRenderer();
       }
     },
 
@@ -100,8 +97,12 @@ export const reactIconsSprite = (
               collector.add(pack, exportName, {
                 importer: cleanId,
               });
+              void renderIcon.preload(pack, exportName, {
+                baseDir: root,
+                importer: cleanId,
+              });
             },
-            iconSources,
+            DEFAULT_ICON_SOURCES,
             { excludedSources: excludedIconSources },
           );
           if (!anyReplacements) {

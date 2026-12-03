@@ -1,8 +1,8 @@
 import type { LoaderDefinitionFunction } from 'webpack';
 import type { CollectedIcon } from '../collector/create-collector';
+import { DEFAULT_ICON_SOURCES } from '../packs/icon-sources';
 import {
   createExcludedIconSources,
-  createIconSources,
   type ReactIconsSpritePluginOptions,
 } from '../plugin-options';
 import { transformModule } from '../transform/transform-module';
@@ -32,7 +32,6 @@ const reactIconsSpriteLoader: SpriteLoader = async function (
       return source;
     }
 
-    const iconSources = createIconSources();
     const { exclude } = this.getOptions();
     const excludedIconSources = createExcludedIconSources(exclude);
     const icons: CollectedIcon[] = [];
@@ -43,7 +42,7 @@ const reactIconsSpriteLoader: SpriteLoader = async function (
       (pack, exportName) => {
         icons.push({ pack, exportName, importer: id });
       },
-      iconSources,
+      DEFAULT_ICON_SOURCES,
       { excludedSources: excludedIconSources },
     );
 
